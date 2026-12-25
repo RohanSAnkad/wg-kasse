@@ -18,12 +18,14 @@ Flatmates log what they paid, see who owes whom, and settle up in as few transfe
 ## Features
 
 - Sign up, create a WG and invite flatmates with a link that expires after 7 days
-- Add expenses with payer, date, category and an equal split between any of the flatmates
-- Live balances: who gets money back and who owes
-- **Settle up** suggests the fewest transfers that make everyone even; one click records a payment
-- Delete an expense (soft delete, so history stays auditable)
-- English and German UI, saved per user, with amounts and dates formatted for each language (`12,50 €` vs `€12.50`)
-- Dark mode, installable as a PWA
+- Add expenses and split them **equally, by shares** (rent by room size) **or by exact amounts**, with a live preview of each person's part
+- Edit or delete expenses; export everything as CSV for Excel or LibreOffice
+- Live balances, and **settle up** suggests the fewest transfers that make everyone even
+- **Chore rotation:** each chore moves to the next person every week; tick it off when done
+- **Real time:** when one flatmate adds something, everyone else's screen updates within a second
+- **Works offline:** add an expense in the supermarket basement and it syncs when you are back online, never twice
+- English and German UI, with amounts and dates formatted for each language (`12,50 €` vs `€12.50`)
+- Installable as a PWA, dark mode
 
 ## Run it
 
@@ -57,9 +59,12 @@ npm test              # all workspaces; API tests need DATABASE_URL (defaults to
 npm run typecheck
 npm run lint
 npm run format:check
+npm run build && npm run e2e   # Playwright; needs a wg_kasse_e2e database, or set E2E_DATABASE_URL
 ```
 
-GitHub Actions runs all of these on every push against PostgreSQL 17, then builds the Docker image, starts the full Compose stack and smoke-tests sign-up and login through the container.
+The end-to-end suite runs two flatmates in two browsers on desktop and phone viewports: one invites the other, they share an expense and see it live, settle up, and one adds an expense while offline that syncs on reconnect.
+
+GitHub Actions runs all of these on every push against PostgreSQL 17, runs the Playwright suite, then builds the Docker image, starts the full Compose stack and smoke-tests sign-up and login through the container.
 
 ## Architecture
 
@@ -88,17 +93,26 @@ apps/web  (React + Vite)  ──HTTP/JSON, session cookie──►  apps/api  (F
 - Login gives the same error for an unknown email and a wrong password
 - All input is validated with Zod; database checks enforce positive amounts and that nobody pays themselves
 
+## Deployment (free)
+
+The app runs on [Render's free plan](https://render.com/docs/free) (Docker, Frankfurt) with the database on [Neon's free plan](https://neon.com/docs/introduction/plans.md) (Frankfurt). [`render.yaml`](render.yaml) describes the service.
+
+1. Create a Neon project in the Frankfurt region and copy its connection string.
+2. In Render, choose **New → Blueprint**, pick this repository, and set `DATABASE_URL` to the Neon string and `WEB_ORIGIN` to the app's URL.
+
+Render deploys every push to `main` once CI passes. On the free plan the app sleeps after 15 minutes without visitors, so the first request after that takes about a minute. Neon's free database has no expiry. Render's own free Postgres is deleted after 30 days, so it isn't used.
+
 ## Roadmap
 
-| Milestone | Scope                                                                   | Status  |
-| --------- | ----------------------------------------------------------------------- | ------- |
-| 1         | Monorepo, CI, auth, WGs, invites, expenses, balances, settle up, EN/DE  | Done    |
-| 2         | Splits by shares and exact amounts in the UI, edit expenses, CSV export | Next    |
-| 3         | Chore rotation (logic already in `packages/core`)                       | Planned |
-| 4         | Real-time sync between phones over WebSockets                           | Planned |
-| 5         | Offline-first: add expenses without signal, sync later                  | Planned |
-| 6         | Playwright end-to-end tests, public deployment                          | Planned |
-| 7         | Real use in a Berlin WG, feedback, v1.0                                 | Planned |
+| Milestone | Scope                                                                  | Status |
+| --------- | ---------------------------------------------------------------------- | ------ |
+| 1         | Monorepo, CI, auth, WGs, invites, expenses, balances, settle up, EN/DE | Done   |
+| 2         | Splits by shares and exact amounts, edit expenses, CSV export          | Done   |
+| 3         | Weekly chore rotation                                                  | Done   |
+| 4         | Real-time sync between phones over WebSockets                          | Done   |
+| 5         | Offline-first: add expenses without signal, sync later                 | Done   |
+| 6         | Playwright end-to-end tests, free deployment on Render + Neon          | Done   |
+| Next      | Receipt photos, recurring expenses (rent), push reminders for chores   | Ideas  |
 
 ## License
 

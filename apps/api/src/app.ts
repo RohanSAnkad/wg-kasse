@@ -1,3 +1,4 @@
+import path from 'node:path';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
@@ -69,7 +70,7 @@ export async function buildApp({
   await app.register(liveRoutes, { db, hub });
 
   if (webDist) {
-    await app.register(fastifyStatic, { root: webDist, wildcard: false });
+    await app.register(fastifyStatic, { root: path.resolve(webDist), wildcard: false });
     // Client-side routes such as /wg/:id fall back to index.html; unknown /api paths stay 404.
     app.setNotFoundHandler((request, reply) => {
       if (request.method !== 'GET' || request.url.startsWith('/api/')) {
