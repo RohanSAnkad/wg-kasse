@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router';
 import { api, type Expense, type Transfer, type User } from '../api';
 import { ExpenseForm, type ExpenseInput } from '../components/ExpenseForm';
 import { BalancesCard } from '../components/BalancesCard';
 import { ChoresCard } from '../components/ChoresCard';
 import { useLiveUpdates } from '../live';
+import { isNetworkError, outbox, usePendingExpenses } from '../outbox';
 import { Money } from '../components/Money';
 import { intlLocale, useI18n } from '../i18n';
 
@@ -27,10 +28,43 @@ export function WgPage({ me }: { me: User }) {
       queryClient.invalidateQueries({ queryKey: ['balances', wgId] }),
     ]);
 
+  const pending = usePendingExpenses(wgId);
+  const [rejectedCount, setRejectedCount] = useState(0);
+
+  // New expenses get their id here, so a retry after a dropped connection is idempotent.
   const add = useMutation({
-    mutationFn: (expense: ExpenseInput) => api.addExpense(wgId, expense),
+    networkMode: 'always',
+    mutationFn: async (input: ExpenseInput) => {
+      const expense = { ...input, id: crypto.randomUUID() };
+      try {
+        return await api.addExpense(wgId, expense);
+      } catch (error) {
+        if (!isNetworkError(error)) throw error;
+        outbox.add({ wgId, expense, queuedAt: new Date().toISOString() });
+        return null;
+      }
+    },
     onSuccess: refresh,
   });
+
+  const flush = useCallback(async () => {
+    if (outbox.forWg(wgId).length === 0) return;
+    const { sent, rejected } = await outbox.flush((entry) =>
+      api.addExpense(entry.wgId, entry.expense),
+    );
+    if (rejected.length > 0) setRejectedCount((n) => n + rejected.length);
+    if (sent > 0) await refresh();
+  }, [wgId]);
+
+  useEffect(() => {
+    void flush();
+    const onOnline = () => void flush();
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [flush]);
+  useEffect(() => {
+    if (live) void flush();
+  }, [live, flush]);
   const update = useMutation({
     mutationFn: ({ id, expense }: { id: string; expense: ExpenseInput }) =>
       api.updateExpense(wgId, id, expense),
@@ -123,8 +157,26 @@ export function WgPage({ me }: { me: User }) {
             {t('exportCsv')}
           </a>
         </div>
-        {expenses.data?.expenses.length === 0 && <p className="muted">{t('noExpenses')}</p>}
+        {expenses.data?.expenses.length === 0 && pending.length === 0 && (
+          <p className="muted">{t('noExpenses')}</p>
+        )}
+        {rejectedCount > 0 && (
+          <p role="alert" className="error">
+            {t('syncRejected', { count: String(rejectedCount) })}
+          </p>
+        )}
         <ul className="expenses">
+          {pending.map(({ expense: e }) => (
+            <li key={e.id} className="pending">
+              <div>
+                <strong>{e.description}</strong>
+                <span className="muted"> · {t('waitingToSync')}</span>
+              </div>
+              <div className="actions">
+                <Money cents={e.amountCents} />
+              </div>
+            </li>
+          ))}
           {expenses.data?.expenses.map((e) => (
             <li key={e.id}>
               <div>
