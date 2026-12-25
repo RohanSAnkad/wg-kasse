@@ -10,6 +10,7 @@ const app = await buildApp({
   db,
   webOrigin: config.WEB_ORIGIN,
   secureCookies: config.NODE_ENV === 'production',
+  webDist: config.WEB_DIST,
   logger: { level: config.NODE_ENV === 'production' ? 'info' : 'debug' },
 });
 

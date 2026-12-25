@@ -1,5 +1,6 @@
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
+import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import { ZodError } from 'zod';
 import { SESSION_COOKIE, userForToken } from './auth.js';
@@ -13,6 +14,8 @@ export interface AppOptions {
   db: Db;
   webOrigin: string;
   secureCookies?: boolean;
+  /** Folder with the built web app; when set, the API also serves it (single-container deploy). */
+  webDist?: string;
   logger?: FastifyServerOptions['logger'];
 }
 
@@ -20,6 +23,7 @@ export async function buildApp({
   db,
   webOrigin,
   secureCookies = false,
+  webDist,
   logger = false,
 }: AppOptions) {
   const app = Fastify({ logger });
@@ -54,6 +58,17 @@ export async function buildApp({
   await app.register(authRoutes, { db, secureCookies });
   await app.register(wgRoutes, { db });
   await app.register(moneyRoutes, { db });
+
+  if (webDist) {
+    await app.register(fastifyStatic, { root: webDist, wildcard: false });
+    // Client-side routes such as /wg/:id fall back to index.html; unknown /api paths stay 404.
+    app.setNotFoundHandler((request, reply) => {
+      if (request.method !== 'GET' || request.url.startsWith('/api/')) {
+        return reply.code(404).send({ error: 'not_found', message: 'Not found' });
+      }
+      return reply.sendFile('index.html');
+    });
+  }
 
   return app;
 }
