@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Member } from '../api';
 import { I18nProvider } from '../i18n';
-import { AddExpenseForm } from './AddExpenseForm';
+import { ExpenseForm } from './ExpenseForm';
 import { BalancesCard } from './BalancesCard';
 
 const members: Member[] = [
@@ -36,11 +36,11 @@ describe('BalancesCard', () => {
   });
 });
 
-describe('AddExpenseForm', () => {
+describe('ExpenseForm', () => {
   const renderForm = (onSubmit = vi.fn().mockResolvedValue({})) => {
     render(
       <I18nProvider locale="en">
-        <AddExpenseForm members={members} meId="a" onSubmit={onSubmit} />
+        <ExpenseForm members={members} meId="a" onSubmit={onSubmit} />
       </I18nProvider>,
     );
     return onSubmit;
@@ -49,7 +49,7 @@ describe('AddExpenseForm', () => {
   it('submits an equal split in cents, parsing a German decimal comma', async () => {
     const onSubmit = renderForm();
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Toilet paper' } });
-    fireEvent.change(screen.getByLabelText(/Amount/), { target: { value: '4,99' } });
+    fireEvent.change(screen.getByLabelText(/^Amount/), { target: { value: '4,99' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(onSubmit).toHaveBeenCalled());
     expect(onSubmit.mock.calls[0]![0]).toMatchObject({
@@ -63,15 +63,74 @@ describe('AddExpenseForm', () => {
   it('refuses an invalid amount or an empty split', async () => {
     const onSubmit = renderForm();
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'X' } });
-    fireEvent.change(screen.getByLabelText(/Amount/), { target: { value: 'abc' } });
+    fireEvent.change(screen.getByLabelText(/^Amount/), { target: { value: 'abc' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Enter an amount like 12,50');
 
-    fireEvent.change(screen.getByLabelText(/Amount/), { target: { value: '10' } });
-    fireEvent.click(screen.getByLabelText('Anna'));
-    fireEvent.click(screen.getByLabelText('Ben'));
+    fireEvent.change(screen.getByLabelText(/^Amount/), { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Anna' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ben' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Pick at least one person');
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('splits by exact amounts and refuses amounts that do not add up', async () => {
+    const onSubmit = renderForm();
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Pizza' } });
+    fireEvent.change(screen.getByLabelText(/^Amount/), { target: { value: '30' } });
+    fireEvent.click(screen.getByLabelText('Exact amounts'));
+    fireEvent.change(screen.getByLabelText('Anna Amount'), { target: { value: '18' } });
+    fireEvent.change(screen.getByLabelText('Ben Amount'), { target: { value: '10' } });
+    expect(screen.getByText('€2.00 left to assign')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('must add up');
+
+    fireEvent.change(screen.getByLabelText('Ben Amount'), { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0]![0].split).toEqual({
+      kind: 'exact',
+      amounts: { a: 1800, b: 1200 },
+    });
+  });
+
+  it('splits by shares', async () => {
+    const onSubmit = renderForm();
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Rent' } });
+    fireEvent.change(screen.getByLabelText(/^Amount/), { target: { value: '900' } });
+    fireEvent.click(screen.getByLabelText('By shares'));
+    fireEvent.change(screen.getByLabelText('Anna By shares'), { target: { value: '2' } });
+    expect(screen.getByText('€600.00')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0]![0].split).toEqual({ kind: 'shares', shares: { a: 2, b: 1 } });
+  });
+
+  it('prefills when editing', () => {
+    render(
+      <I18nProvider locale="en">
+        <ExpenseForm
+          members={members}
+          meId="a"
+          onSubmit={vi.fn()}
+          onCancel={vi.fn()}
+          initial={{
+            id: 'e1',
+            description: 'Wine',
+            amountCents: 1250,
+            paidBy: 'b',
+            category: 'other',
+            spentOn: '2026-12-24',
+            split: { kind: 'exact', amounts: { a: 1250 } },
+          }}
+        />
+      </I18nProvider>,
+    );
+    expect(screen.getByRole('heading')).toHaveTextContent('Edit expense');
+    expect(screen.getByLabelText('Description')).toHaveValue('Wine');
+    expect(screen.getByLabelText(/^Amount/)).toHaveValue('12,50');
+    expect(screen.getByLabelText('Anna Amount')).toHaveValue('12,50');
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   });
 });

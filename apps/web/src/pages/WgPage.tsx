@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { api, type Expense, type Transfer, type User } from '../api';
-import { AddExpenseForm } from '../components/AddExpenseForm';
+import { ExpenseForm, type ExpenseInput } from '../components/ExpenseForm';
 import { BalancesCard } from '../components/BalancesCard';
 import { Money } from '../components/Money';
 import { intlLocale, useI18n } from '../i18n';
@@ -12,6 +12,7 @@ export function WgPage({ me }: { me: User }) {
   const { t, locale } = useI18n();
   const queryClient = useQueryClient();
   const [inviteNote, setInviteNote] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Expense | null>(null);
 
   const wg = useQuery({ queryKey: ['wg', wgId], queryFn: () => api.wg(wgId) });
   const expenses = useQuery({ queryKey: ['expenses', wgId], queryFn: () => api.expenses(wgId) });
@@ -24,8 +25,16 @@ export function WgPage({ me }: { me: User }) {
     ]);
 
   const add = useMutation({
-    mutationFn: (expense: Omit<Expense, 'id'>) => api.addExpense(wgId, expense),
+    mutationFn: (expense: ExpenseInput) => api.addExpense(wgId, expense),
     onSuccess: refresh,
+  });
+  const update = useMutation({
+    mutationFn: ({ id, expense }: { id: string; expense: ExpenseInput }) =>
+      api.updateExpense(wgId, id, expense),
+    onSuccess: async () => {
+      setEditing(null);
+      await refresh();
+    },
   });
   const remove = useMutation({
     mutationFn: (id: string) => api.deleteExpense(wgId, id),
@@ -83,11 +92,27 @@ export function WgPage({ me }: { me: User }) {
             onSettle={(transfer) => settle.mutate(transfer)}
           />
         )}
-        <AddExpenseForm members={members} meId={me.id} onSubmit={(e) => add.mutateAsync(e)} />
+        {editing ? (
+          <ExpenseForm
+            key={editing.id}
+            members={members}
+            meId={me.id}
+            initial={editing}
+            onSubmit={(expense) => update.mutateAsync({ id: editing.id, expense })}
+            onCancel={() => setEditing(null)}
+          />
+        ) : (
+          <ExpenseForm members={members} meId={me.id} onSubmit={(e) => add.mutateAsync(e)} />
+        )}
       </div>
 
       <section className="card">
-        <h2>{t('expenses')}</h2>
+        <div className="section-head">
+          <h2>{t('expenses')}</h2>
+          <a className="button-link" href={api.expensesCsvUrl(wgId)} download>
+            {t('exportCsv')}
+          </a>
+        </div>
         {expenses.data?.expenses.length === 0 && <p className="muted">{t('noExpenses')}</p>}
         <ul className="expenses">
           {expenses.data?.expenses.map((e) => (
@@ -102,6 +127,9 @@ export function WgPage({ me }: { me: User }) {
               </div>
               <div className="actions">
                 <Money cents={e.amountCents} />
+                <button type="button" className="link" onClick={() => setEditing(e)}>
+                  {t('edit')}
+                </button>
                 <button type="button" className="link danger" onClick={() => remove.mutate(e.id)}>
                   {t('delete')}
                 </button>

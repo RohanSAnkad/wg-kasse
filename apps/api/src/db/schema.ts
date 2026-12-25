@@ -95,6 +95,7 @@ export const expenses = pgTable(
       .notNull()
       .references(() => users.id),
     createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     /** Soft delete keeps the history auditable and lets a delete sync to offline clients. */
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
   },
