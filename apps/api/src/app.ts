@@ -17,7 +17,8 @@ import { wgRoutes } from './routes/wgs.js';
 
 export interface AppOptions {
   db: Db;
-  webOrigin: string;
+  /** Extra origin allowed through CORS; leave unset when the web app is served same-origin. */
+  webOrigin?: string;
   secureCookies?: boolean;
   /** Folder with the built web app; when set, the API also serves it (single-container deploy). */
   webDist?: string;
@@ -37,7 +38,7 @@ export async function buildApp({
 
   await app.register(cookie);
   await app.register(websocket);
-  await app.register(cors, { origin: webOrigin, credentials: true });
+  if (webOrigin) await app.register(cors, { origin: webOrigin, credentials: true });
 
   app.decorateRequest('user', null);
   app.addHook('onRequest', async (request) => {

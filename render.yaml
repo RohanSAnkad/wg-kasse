@@ -13,5 +13,3 @@ services:
         value: production
       - key: DATABASE_URL
         sync: false # paste the Neon connection string when creating the Blueprint
-      - key: WEB_ORIGIN
-        sync: false # e.g. https://wg-kasse.onrender.com

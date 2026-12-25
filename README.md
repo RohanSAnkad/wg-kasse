@@ -4,6 +4,8 @@
 
 Flatmates log what they paid, see who owes whom, and settle up in as few transfers as possible. Every amount is exact to the cent, the app works the same in English and German, and the whole stack starts with one command.
 
+**[Try it live](https://wg-kasse.onrender.com)**
+
 [![CI](https://github.com/RohanSAnkad/wg-kasse/actions/workflows/ci.yml/badge.svg)](https://github.com/RohanSAnkad/wg-kasse/actions/workflows/ci.yml)
 
 <!-- TODO: 20-second GIF of adding an expense and settling up -->
@@ -98,7 +100,7 @@ apps/web  (React + Vite)  ──HTTP/JSON, session cookie──►  apps/api  (F
 The app runs on [Render's free plan](https://render.com/docs/free) (Docker, Frankfurt) with the database on [Neon's free plan](https://neon.com/docs/introduction/plans.md) (Frankfurt). [`render.yaml`](render.yaml) describes the service.
 
 1. Create a Neon project in the Frankfurt region and copy its connection string.
-2. In Render, choose **New → Blueprint**, pick this repository, and set `DATABASE_URL` to the Neon string and `WEB_ORIGIN` to the app's URL.
+2. In Render, choose **New → Blueprint**, pick this repository, and set `DATABASE_URL` to the Neon string.
 
 Render deploys every push to `main` once CI passes. On the free plan the app sleeps after 15 minutes without visitors, so the first request after that takes about a minute. Neon's free database has no expiry. Render's own free Postgres is deleted after 30 days, so it isn't used.
 
