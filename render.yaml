@@ -1,0 +1,17 @@
+# Render Blueprint: one free Docker web service in Frankfurt.
+# The database lives on Neon's free plan (Render's free Postgres expires after 30 days).
+services:
+  - type: web
+    name: wg-kasse
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false # paste the Neon connection string when creating the Blueprint
+      - key: WEB_ORIGIN
+        sync: false # e.g. https://wg-kasse.onrender.com

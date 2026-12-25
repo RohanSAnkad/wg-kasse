@@ -185,4 +185,58 @@ describe('a WG from creation to settling up', () => {
     // Settlements stay, so removing the 12.00 internet bill moves 6.00 back from Ben to Anna.
     expect(byUser).toEqual({ [anna.id]: 600, [ben.id]: -600, [cem.id]: 0 });
   });
+
+  it('edits an expense to an uneven split and rejects edits from outsiders', async () => {
+    const list = (await app.inject({ url: `/api/wgs/${wgId}/expenses`, headers: as(anna) })).json();
+    const groceries = list.expenses.find(
+      (e: { description: string }) => e.description === 'Groceries',
+    );
+    const payload = {
+      description: 'Groceries and wine',
+      amountCents: 4000,
+      paidBy: anna.id,
+      category: 'groceries',
+      spentOn: '2026-12-20',
+      split: { kind: 'exact', amounts: { [anna.id]: 2000, [ben.id]: 1000, [cem.id]: 1000 } },
+    };
+    const url = `/api/wgs/${wgId}/expenses/${groceries.id}`;
+    expect(
+      (await app.inject({ method: 'PUT', url, headers: as(outsider), payload })).statusCode,
+    ).toBe(403);
+
+    const res = await app.inject({ method: 'PUT', url, headers: as(cem), payload });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().expense).toMatchObject({
+      description: 'Groceries and wine',
+      amountCents: 4000,
+    });
+
+    const bad = await app.inject({
+      method: 'PUT',
+      url,
+      headers: as(cem),
+      payload: { ...payload, split: { kind: 'exact', amounts: { [anna.id]: 1 } } },
+    });
+    expect(bad.statusCode).toBe(400);
+
+    // Paid 40.00, owes 20.00 of it, received 14.00 in settlements earlier.
+    const balances = (
+      await app.inject({ url: `/api/wgs/${wgId}/balances`, headers: as(anna) })
+    ).json();
+    const mine = balances.balances.find((b: { userId: string }) => b.userId === anna.id);
+    expect(mine.balanceCents).toBe(2000 - 1400);
+  });
+
+  it('exports expenses as CSV', async () => {
+    const res = await app.inject({ url: `/api/wgs/${wgId}/expenses.csv`, headers: as(ben) });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toContain('text/csv');
+    const lines = res.body.slice(1).trim().split('\r\n');
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain('Groceries and wine,groceries,40.00,Anna');
+    expect(
+      (await app.inject({ url: `/api/wgs/${wgId}/expenses.csv`, headers: as(outsider) }))
+        .statusCode,
+    ).toBe(403);
+  });
 });

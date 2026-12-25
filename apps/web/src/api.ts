@@ -91,6 +91,9 @@ export const api = {
   expenses: (wgId: string) => request<{ expenses: Expense[] }>('GET', `/api/wgs/${wgId}/expenses`),
   addExpense: (wgId: string, body: Omit<Expense, 'id'>) =>
     request<{ expense: Expense }>('POST', `/api/wgs/${wgId}/expenses`, body),
+  updateExpense: (wgId: string, id: string, body: Omit<Expense, 'id'>) =>
+    request<{ expense: Expense }>('PUT', `/api/wgs/${wgId}/expenses/${id}`, body),
+  expensesCsvUrl: (wgId: string) => `/api/wgs/${wgId}/expenses.csv`,
   deleteExpense: (wgId: string, id: string) =>
     request<void>('DELETE', `/api/wgs/${wgId}/expenses/${id}`),
   balances: (wgId: string) => request<Balances>('GET', `/api/wgs/${wgId}/balances`),

@@ -1,14 +1,16 @@
 import { computeBalances, simplifyDebts, splitAmount, type Split } from '@wg-kasse/core';
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { assertMember } from '../access.js';
 import { requireUser } from '../auth.js';
 import type { Db } from '../db/client.js';
-import { expenses, settlements } from '../db/schema.js';
+import { expenses, memberships, settlements, users } from '../db/schema.js';
+import { expensesToCsv } from '../csv.js';
 import { badRequest, notFound } from '../errors.js';
 
 const wgParams = z.object({ wgId: z.string().uuid() });
+const expenseParams = wgParams.extend({ expenseId: z.string().uuid() });
 const cents = z.number().int().positive().max(100_000_000); // up to 1,000,000.00
 
 const splitSchema: z.ZodType<Split> = z.discriminatedUnion('kind', [
@@ -59,12 +61,7 @@ export async function moneyRoutes(app: FastifyInstance, { db }: { db: Db }) {
     return { expenses: rows };
   });
 
-  app.post('/api/wgs/:wgId/expenses', async (request, reply) => {
-    const me = requireUser(request);
-    const { wgId } = wgParams.parse(request.params);
-    const members = await assertMember(db, wgId, me.id);
-    const body = expenseBody.parse(request.body);
-
+  function validateExpense(members: Set<string>, body: z.infer<typeof expenseBody>) {
     if (!members.has(body.paidBy)) throw badRequest('The payer is not a member of this WG');
     const outsiders = splitMembers(body.split).filter((id) => !members.has(id));
     if (outsiders.length > 0) throw badRequest('Everyone in the split must be a member of this WG');
@@ -73,6 +70,14 @@ export async function moneyRoutes(app: FastifyInstance, { db }: { db: Db }) {
     } catch (error) {
       throw badRequest((error as Error).message);
     }
+  }
+
+  app.post('/api/wgs/:wgId/expenses', async (request, reply) => {
+    const me = requireUser(request);
+    const { wgId } = wgParams.parse(request.params);
+    const members = await assertMember(db, wgId, me.id);
+    const body = expenseBody.parse(request.body);
+    validateExpense(members, body);
 
     const [expense] = await db
       .insert(expenses)
@@ -81,11 +86,46 @@ export async function moneyRoutes(app: FastifyInstance, { db }: { db: Db }) {
     return reply.code(201).send({ expense });
   });
 
+  app.put('/api/wgs/:wgId/expenses/:expenseId', async (request) => {
+    const me = requireUser(request);
+    const { wgId, expenseId } = expenseParams.parse(request.params);
+    const members = await assertMember(db, wgId, me.id);
+    const body = expenseBody.parse(request.body);
+    validateExpense(members, body);
+
+    const [expense] = await db
+      .update(expenses)
+      .set({ ...body, updatedAt: new Date() })
+      .where(and(eq(expenses.id, expenseId), eq(expenses.wgId, wgId), isNull(expenses.deletedAt)))
+      .returning();
+    if (!expense) throw notFound('Expense');
+    return { expense };
+  });
+
+  app.get('/api/wgs/:wgId/expenses.csv', async (request, reply) => {
+    const me = requireUser(request);
+    const { wgId } = wgParams.parse(request.params);
+    await assertMember(db, wgId, me.id);
+    const memberRows = await db
+      .select({ id: users.id, name: users.name })
+      .from(memberships)
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(eq(memberships.wgId, wgId));
+    const rows = await db
+      .select()
+      .from(expenses)
+      .where(and(eq(expenses.wgId, wgId), isNull(expenses.deletedAt)))
+      .orderBy(asc(expenses.spentOn), asc(expenses.createdAt));
+    const csv = expensesToCsv(rows, memberRows);
+    return reply
+      .header('Content-Type', 'text/csv; charset=utf-8')
+      .header('Content-Disposition', 'attachment; filename="wg-kasse-expenses.csv"')
+      .send(csv);
+  });
+
   app.delete('/api/wgs/:wgId/expenses/:expenseId', async (request, reply) => {
     const me = requireUser(request);
-    const { wgId, expenseId } = wgParams
-      .extend({ expenseId: z.string().uuid() })
-      .parse(request.params);
+    const { wgId, expenseId } = expenseParams.parse(request.params);
     await assertMember(db, wgId, me.id);
     const [deleted] = await db
       .update(expenses)
