@@ -79,6 +79,7 @@ apps/web  (React + Vite)  ──HTTP/JSON, session cookie──►  apps/api  (F
 - [0002: Greedy debt simplification](docs/decisions/0002-greedy-debt-simplification.md)
 - [0003: Cookie sessions instead of JWTs](docs/decisions/0003-cookie-sessions.md)
 - [0004: Real-time sync with change notifications over WebSockets](docs/decisions/0004-realtime-sync.md)
+- [0005: Offline-first with a persisted cache and an idempotent outbox](docs/decisions/0005-offline-first.md)
 
 ## Security
 

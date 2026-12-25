@@ -301,3 +301,16 @@ input.small {
   color: var(--pos);
   border-color: var(--pos);
 }
+
+.expenses li.pending {
+  opacity: 0.7;
+  border-left: 3px solid var(--accent);
+  padding-left: 0.5rem;
+}
+.offline-banner {
+  background: #fef3c7;
+  color: #78350f;
+  padding: 0.5rem 1rem;
+  text-align: center;
+  font-size: 0.9rem;
+}

@@ -7,6 +7,8 @@ import { AuthPage } from './pages/AuthPage';
 import { JoinPage } from './pages/JoinPage';
 import { WgListPage } from './pages/WgListPage';
 import { WgPage } from './pages/WgPage';
+import { useOnline } from './online';
+import { outbox } from './outbox';
 import { useMe } from './session';
 
 function LanguageSwitch() {
@@ -32,6 +34,7 @@ export function App() {
   const me = useMe();
   const queryClient = useQueryClient();
   const location = useLocation();
+  const online = useOnline();
 
   useEffect(() => {
     if (me.data) setLocale(me.data.locale);
@@ -41,6 +44,7 @@ export function App() {
 
   const logout = async () => {
     await api.logout();
+    outbox.clear();
     queryClient.clear();
     queryClient.setQueryData(['me'], null);
   };
@@ -60,6 +64,7 @@ export function App() {
           )}
         </div>
       </nav>
+      {!online && <div className="offline-banner">{t('youAreOffline')}</div>}
       {!me.data ? (
         <AuthPage key={location.pathname} />
       ) : (

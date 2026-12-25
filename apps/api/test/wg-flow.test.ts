@@ -239,4 +239,58 @@ describe('a WG from creation to settling up', () => {
         .statusCode,
     ).toBe(403);
   });
+
+  it('accepts a client-chosen id and treats a retry as the same expense', async () => {
+    const id = '7d2b5f0e-1c3a-4e8b-9f6d-2a4c6e8b0d1f';
+    const payload = {
+      id,
+      description: 'Offline bread',
+      amountCents: 350,
+      paidBy: ben.id,
+      spentOn: '2026-12-25',
+      split: { kind: 'equal', members: [ben.id, cem.id] },
+    };
+    const first = await app.inject({
+      method: 'POST',
+      url: `/api/wgs/${wgId}/expenses`,
+      headers: as(ben),
+      payload,
+    });
+    expect(first.statusCode).toBe(201);
+    const retry = await app.inject({
+      method: 'POST',
+      url: `/api/wgs/${wgId}/expenses`,
+      headers: as(ben),
+      payload,
+    });
+    expect(retry.statusCode).toBe(200);
+    expect(retry.json().expense.id).toBe(id);
+    const list = (await app.inject({ url: `/api/wgs/${wgId}/expenses`, headers: as(ben) })).json();
+    expect(list.expenses.filter((e: { id: string }) => e.id === id)).toHaveLength(1);
+  });
+
+  it('refuses to reuse an expense id from another WG', async () => {
+    const other = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/wgs',
+        headers: as(outsider),
+        payload: { name: 'Other' },
+      })
+    ).json().wg.id;
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/wgs/${other}/expenses`,
+      headers: as(outsider),
+      payload: {
+        id: '7d2b5f0e-1c3a-4e8b-9f6d-2a4c6e8b0d1f',
+        description: 'Hijack',
+        amountCents: 100,
+        paidBy: outsider.id,
+        spentOn: '2026-12-25',
+        split: { kind: 'equal', members: [outsider.id] },
+      },
+    });
+    expect(res.statusCode).toBe(409);
+  });
 });

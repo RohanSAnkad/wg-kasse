@@ -8,7 +8,7 @@ import type { Db } from '../db/client.js';
 import { expenses, memberships, settlements, users } from '../db/schema.js';
 import { expensesToCsv } from '../csv.js';
 import type { WgEventHub } from '../realtime.js';
-import { badRequest, notFound } from '../errors.js';
+import { badRequest, conflict, notFound } from '../errors.js';
 
 const wgParams = z.object({ wgId: z.string().uuid() });
 const expenseParams = wgParams.extend({ expenseId: z.string().uuid() });
@@ -74,19 +74,32 @@ export async function moneyRoutes(app: FastifyInstance, { db, hub }: { db: Db; h
     }
   }
 
+  // Clients may send their own id (offline queue). Retrying the same request is then
+  // idempotent: the second call returns the stored expense instead of creating a duplicate.
   app.post('/api/wgs/:wgId/expenses', async (request, reply) => {
     const me = requireUser(request);
     const { wgId } = wgParams.parse(request.params);
     const members = await assertMember(db, wgId, me.id);
-    const body = expenseBody.parse(request.body);
+    const { id, ...body } = expenseBody
+      .extend({ id: z.string().uuid().optional() })
+      .parse(request.body);
     validateExpense(members, body);
 
-    const [expense] = await db
+    const [created] = await db
       .insert(expenses)
-      .values({ ...body, wgId, createdBy: me.id })
+      .values({ ...body, ...(id ? { id } : {}), wgId, createdBy: me.id })
+      .onConflictDoNothing({ target: expenses.id })
       .returning();
+    if (!created) {
+      const [existing] = await db
+        .select()
+        .from(expenses)
+        .where(and(eq(expenses.id, id!), eq(expenses.wgId, wgId)));
+      if (!existing) throw conflict('This id is already in use');
+      return reply.code(200).send({ expense: existing });
+    }
     changed(wgId);
-    return reply.code(201).send({ expense });
+    return reply.code(201).send({ expense: created });
   });
 
   app.put('/api/wgs/:wgId/expenses/:expenseId', async (request) => {
