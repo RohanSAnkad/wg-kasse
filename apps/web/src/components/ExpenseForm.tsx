@@ -1,5 +1,5 @@
 import { formatCents, parseAmount, splitAmount, type Split } from '@wg-kasse/core';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { categories, type Category, type Expense, type Member } from '../api';
 import { intlLocale, useI18n } from '../i18n';
 
@@ -50,6 +50,17 @@ export function ExpenseForm({ members, meId, initial, onSubmit, onCancel }: Prop
   const [exact, setExact] = useState(start.exact);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // A flatmate who joins while the form is open is included by default, like everyone else.
+  const known = useRef(new Set(members.map((m) => m.id)));
+  useEffect(() => {
+    const joined = members.map((m) => m.id).filter((id) => !known.current.has(id));
+    if (joined.length === 0) return;
+    joined.forEach((id) => known.current.add(id));
+    setIncluded((prev) => new Set([...prev, ...joined]));
+    setShares((prev) => ({ ...Object.fromEntries(joined.map((id) => [id, '1'])), ...prev }));
+    setExact((prev) => ({ ...Object.fromEntries(joined.map((id) => [id, ''])), ...prev }));
+  }, [members]);
 
   const toggle = (id: string) =>
     setIncluded((prev) => {

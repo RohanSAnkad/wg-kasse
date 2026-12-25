@@ -1,5 +1,4 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router';
 import { api } from './api';
 import { useI18n } from './i18n';
@@ -14,9 +13,14 @@ import { useMe } from './session';
 function LanguageSwitch() {
   const { locale, setLocale, t } = useI18n();
   const me = useMe();
+  const queryClient = useQueryClient();
   const change = (next: 'en' | 'de') => {
     setLocale(next);
-    if (me.data) void api.updateMe({ locale: next });
+    if (me.data) {
+      // Update the cached user too, or the old locale would be restored on the next load.
+      queryClient.setQueryData(['me'], { ...me.data, locale: next });
+      void api.updateMe({ locale: next });
+    }
   };
   return (
     <label className="lang">
@@ -30,15 +34,11 @@ function LanguageSwitch() {
 }
 
 export function App() {
-  const { t, setLocale } = useI18n();
+  const { t } = useI18n();
   const me = useMe();
   const queryClient = useQueryClient();
   const location = useLocation();
   const online = useOnline();
-
-  useEffect(() => {
-    if (me.data) setLocale(me.data.locale);
-  }, [me.data, setLocale]);
 
   if (me.isPending) return null;
 
