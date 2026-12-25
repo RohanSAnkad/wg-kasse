@@ -1,0 +1,188 @@
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { as, register, setup, type TestUser } from './helpers.js';
+
+let app: FastifyInstance;
+let close: () => Promise<void>;
+let anna: TestUser;
+let ben: TestUser;
+let cem: TestUser;
+let outsider: TestUser;
+let wgId: string;
+
+beforeAll(async () => {
+  ({ app, close } = await setup());
+  [anna, ben, cem, outsider] = (await Promise.all(
+    ['Anna', 'Ben', 'Cem', 'Olga'].map((n) => register(app, n)),
+  )) as [TestUser, TestUser, TestUser, TestUser];
+});
+afterAll(() => close());
+
+describe('a WG from creation to settling up', () => {
+  it('creates a WG and invites two flatmates', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/wgs',
+      headers: as(anna),
+      payload: { name: 'Weserstraße 12' },
+    });
+    expect(created.statusCode).toBe(201);
+    wgId = created.json().wg.id;
+
+    const invite = await app.inject({
+      method: 'POST',
+      url: `/api/wgs/${wgId}/invites`,
+      headers: as(anna),
+    });
+    const { code } = invite.json();
+
+    const preview = await app.inject({ url: `/api/invites/${code}` });
+    expect(preview.json()).toEqual({ wgName: 'Weserstraße 12' });
+
+    for (const user of [ben, cem]) {
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/invites/${code}/accept`,
+        headers: as(user),
+      });
+      expect(res.json()).toEqual({ wgId });
+    }
+
+    const wg = await app.inject({ url: `/api/wgs/${wgId}`, headers: as(ben) });
+    expect(wg.json().members.map((m: { name: string }) => m.name)).toEqual(['Anna', 'Ben', 'Cem']);
+    expect((await app.inject({ url: '/api/wgs', headers: as(cem) })).json().wgs).toHaveLength(1);
+  });
+
+  it('keeps outsiders out', async () => {
+    for (const url of [
+      `/api/wgs/${wgId}`,
+      `/api/wgs/${wgId}/expenses`,
+      `/api/wgs/${wgId}/balances`,
+    ]) {
+      expect((await app.inject({ url, headers: as(outsider) })).statusCode).toBe(403);
+      expect((await app.inject({ url })).statusCode).toBe(401);
+    }
+  });
+
+  it('records expenses and computes balances with suggested transfers', async () => {
+    const all = [anna.id, ben.id, cem.id];
+    const add = (headers: { cookie: string }, payload: object) =>
+      app.inject({ method: 'POST', url: `/api/wgs/${wgId}/expenses`, headers, payload });
+
+    expect(
+      (
+        await add(as(anna), {
+          description: 'Groceries',
+          amountCents: 3000,
+          paidBy: anna.id,
+          category: 'groceries',
+          spentOn: '2026-12-20',
+          split: { kind: 'equal', members: all },
+        })
+      ).statusCode,
+    ).toBe(201);
+    expect(
+      (
+        await add(as(ben), {
+          description: 'Internet',
+          amountCents: 1200,
+          paidBy: ben.id,
+          category: 'internet',
+          spentOn: '2026-12-21',
+          split: { kind: 'equal', members: [anna.id, ben.id] },
+        })
+      ).statusCode,
+    ).toBe(201);
+
+    const balances = (
+      await app.inject({ url: `/api/wgs/${wgId}/balances`, headers: as(cem) })
+    ).json();
+    const byUser = Object.fromEntries(
+      balances.balances.map((b: { userId: string; balanceCents: number }) => [
+        b.userId,
+        b.balanceCents,
+      ]),
+    );
+    expect(byUser).toEqual({ [anna.id]: 1400, [ben.id]: -400, [cem.id]: -1000 });
+    expect(balances.transfers).toEqual([
+      { fromUser: cem.id, toUser: anna.id, amountCents: 1000 },
+      { fromUser: ben.id, toUser: anna.id, amountCents: 400 },
+    ]);
+  });
+
+  it('rejects payers and split members from outside the WG, and exact splits that do not add up', async () => {
+    const base = { description: 'Bad', amountCents: 1000, spentOn: '2026-12-22' };
+    const cases = [
+      { ...base, paidBy: outsider.id, split: { kind: 'equal', members: [anna.id] } },
+      { ...base, paidBy: anna.id, split: { kind: 'equal', members: [anna.id, outsider.id] } },
+      {
+        ...base,
+        paidBy: anna.id,
+        split: { kind: 'exact', amounts: { [anna.id]: 400, [ben.id]: 500 } },
+      },
+      { ...base, amountCents: 12.5, paidBy: anna.id, split: { kind: 'equal', members: [anna.id] } },
+    ];
+    for (const payload of cases) {
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/wgs/${wgId}/expenses`,
+        headers: as(anna),
+        payload,
+      });
+      expect(res.statusCode).toBe(400);
+    }
+  });
+
+  it('settles up to zero', async () => {
+    for (const [from, amount] of [
+      [cem, 1000],
+      [ben, 400],
+    ] as const) {
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/wgs/${wgId}/settlements`,
+        headers: as(from),
+        payload: { fromUser: from.id, toUser: anna.id, amountCents: amount },
+      });
+      expect(res.statusCode).toBe(201);
+    }
+    const balances = (
+      await app.inject({ url: `/api/wgs/${wgId}/balances`, headers: as(anna) })
+    ).json();
+    expect(balances.balances.every((b: { balanceCents: number }) => b.balanceCents === 0)).toBe(
+      true,
+    );
+    expect(balances.transfers).toEqual([]);
+  });
+
+  it('soft-deletes an expense and leaves it out of balances', async () => {
+    const list = (await app.inject({ url: `/api/wgs/${wgId}/expenses`, headers: as(anna) })).json();
+    const internet = list.expenses.find(
+      (e: { description: string }) => e.description === 'Internet',
+    );
+    const del = await app.inject({
+      method: 'DELETE',
+      url: `/api/wgs/${wgId}/expenses/${internet.id}`,
+      headers: as(ben),
+    });
+    expect(del.statusCode).toBe(204);
+    const again = await app.inject({
+      method: 'DELETE',
+      url: `/api/wgs/${wgId}/expenses/${internet.id}`,
+      headers: as(ben),
+    });
+    expect(again.statusCode).toBe(404);
+
+    const balances = (
+      await app.inject({ url: `/api/wgs/${wgId}/balances`, headers: as(anna) })
+    ).json();
+    const byUser = Object.fromEntries(
+      balances.balances.map((b: { userId: string; balanceCents: number }) => [
+        b.userId,
+        b.balanceCents,
+      ]),
+    );
+    // Settlements stay, so removing the 12.00 internet bill moves 6.00 back from Ben to Anna.
+    expect(byUser).toEqual({ [anna.id]: 600, [ben.id]: -600, [cem.id]: 0 });
+  });
+});
