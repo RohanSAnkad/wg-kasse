@@ -15,6 +15,13 @@
       "when": 1798204344547,
       "tag": "0001_expense_updated_at",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798204541357,
+      "tag": "0002_chores",
+      "breakpoints": true
     }
   ]
 }

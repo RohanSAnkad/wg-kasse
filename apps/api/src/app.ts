@@ -1,12 +1,16 @@
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
+import websocket from '@fastify/websocket';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import { ZodError } from 'zod';
 import { SESSION_COOKIE, userForToken } from './auth.js';
 import type { Db } from './db/client.js';
 import { HttpError } from './errors.js';
+import { WgEventHub } from './realtime.js';
 import { authRoutes } from './routes/auth.js';
+import { choreRoutes } from './routes/chores.js';
+import { liveRoutes } from './routes/live.js';
 import { moneyRoutes } from './routes/money.js';
 import { wgRoutes } from './routes/wgs.js';
 
@@ -17,6 +21,7 @@ export interface AppOptions {
   /** Folder with the built web app; when set, the API also serves it (single-container deploy). */
   webDist?: string;
   logger?: FastifyServerOptions['logger'];
+  hub?: WgEventHub;
 }
 
 export async function buildApp({
@@ -25,10 +30,12 @@ export async function buildApp({
   secureCookies = false,
   webDist,
   logger = false,
+  hub = new WgEventHub(),
 }: AppOptions) {
   const app = Fastify({ logger });
 
   await app.register(cookie);
+  await app.register(websocket);
   await app.register(cors, { origin: webOrigin, credentials: true });
 
   app.decorateRequest('user', null);
@@ -56,8 +63,10 @@ export async function buildApp({
 
   app.get('/health', async () => ({ status: 'ok' }));
   await app.register(authRoutes, { db, secureCookies });
-  await app.register(wgRoutes, { db });
-  await app.register(moneyRoutes, { db });
+  await app.register(wgRoutes, { db, hub });
+  await app.register(moneyRoutes, { db, hub });
+  await app.register(choreRoutes, { db, onChange: (wgId) => hub.publish(wgId, ['chores']) });
+  await app.register(liveRoutes, { db, hub });
 
   if (webDist) {
     await app.register(fastifyStatic, { root: webDist, wildcard: false });

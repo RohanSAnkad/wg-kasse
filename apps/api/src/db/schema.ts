@@ -4,6 +4,7 @@ import {
   check,
   date,
   index,
+  integer,
   jsonb,
   pgEnum,
   pgTable,
@@ -129,4 +130,39 @@ export const settlements = pgTable(
     check('settlements_amount_positive', sql`${t.amountCents} > 0`),
     check('settlements_distinct_users', sql`${t.fromUser} <> ${t.toUser}`),
   ],
+);
+
+export const chores = pgTable(
+  'chores',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    wgId: uuid('wg_id')
+      .notNull()
+      .references(() => wgs.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /** Member ids in rotation order; the chore moves one place each ISO week. */
+    rotation: jsonb('rotation').$type<string[]>().notNull(),
+    startedAt: date('started_at').notNull(),
+    /** Shifts the rotation so chores created together start with different people. */
+    rotationOffset: integer('rotation_offset').notNull().default(0),
+    createdAt: createdAt(),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+  },
+  (t) => [index('chores_wg_idx').on(t.wgId)],
+);
+
+export const choreCompletions = pgTable(
+  'chore_completions',
+  {
+    choreId: uuid('chore_id')
+      .notNull()
+      .references(() => chores.id, { onDelete: 'cascade' }),
+    /** Monday of the ISO week the completion counts for. */
+    weekStart: date('week_start').notNull(),
+    doneBy: uuid('done_by')
+      .notNull()
+      .references(() => users.id),
+    doneAt: timestamp('done_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.choreId, t.weekStart] })],
 );

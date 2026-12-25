@@ -7,6 +7,7 @@ import { requireUser } from '../auth.js';
 import type { Db } from '../db/client.js';
 import { expenses, memberships, settlements, users } from '../db/schema.js';
 import { expensesToCsv } from '../csv.js';
+import type { WgEventHub } from '../realtime.js';
 import { badRequest, notFound } from '../errors.js';
 
 const wgParams = z.object({ wgId: z.string().uuid() });
@@ -48,7 +49,8 @@ function splitMembers(split: Split): string[] {
   return Object.keys(split.amounts);
 }
 
-export async function moneyRoutes(app: FastifyInstance, { db }: { db: Db }) {
+export async function moneyRoutes(app: FastifyInstance, { db, hub }: { db: Db; hub: WgEventHub }) {
+  const changed = (wgId: string) => hub.publish(wgId, ['expenses', 'balances']);
   app.get('/api/wgs/:wgId/expenses', async (request) => {
     const me = requireUser(request);
     const { wgId } = wgParams.parse(request.params);
@@ -83,6 +85,7 @@ export async function moneyRoutes(app: FastifyInstance, { db }: { db: Db }) {
       .insert(expenses)
       .values({ ...body, wgId, createdBy: me.id })
       .returning();
+    changed(wgId);
     return reply.code(201).send({ expense });
   });
 
@@ -99,6 +102,7 @@ export async function moneyRoutes(app: FastifyInstance, { db }: { db: Db }) {
       .where(and(eq(expenses.id, expenseId), eq(expenses.wgId, wgId), isNull(expenses.deletedAt)))
       .returning();
     if (!expense) throw notFound('Expense');
+    changed(wgId);
     return { expense };
   });
 
@@ -133,6 +137,7 @@ export async function moneyRoutes(app: FastifyInstance, { db }: { db: Db }) {
       .where(and(eq(expenses.id, expenseId), eq(expenses.wgId, wgId), isNull(expenses.deletedAt)))
       .returning({ id: expenses.id });
     if (!deleted) throw notFound('Expense');
+    changed(wgId);
     return reply.code(204).send();
   });
 
@@ -161,6 +166,7 @@ export async function moneyRoutes(app: FastifyInstance, { db }: { db: Db }) {
       .insert(settlements)
       .values({ ...body, wgId, createdBy: me.id })
       .returning();
+    changed(wgId);
     return reply.code(201).send({ settlement });
   });
 
