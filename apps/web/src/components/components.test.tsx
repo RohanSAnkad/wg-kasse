@@ -133,4 +133,19 @@ describe('ExpenseForm', () => {
     expect(screen.getByLabelText('Anna Amount')).toHaveValue('12,50');
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   });
+
+  it('includes a flatmate who joins while the form is open', async () => {
+    const onSubmit = vi.fn().mockResolvedValue({});
+    const { rerender } = render(
+      <I18nProvider locale="en">
+        <ExpenseForm members={members.slice(0, 1)} meId="a" onSubmit={onSubmit} />
+      </I18nProvider>,
+    );
+    rerender(
+      <I18nProvider locale="en">
+        <ExpenseForm members={members} meId="a" onSubmit={onSubmit} />
+      </I18nProvider>,
+    );
+    expect(screen.getByRole('checkbox', { name: 'Ben' })).toBeChecked();
+  });
 });
