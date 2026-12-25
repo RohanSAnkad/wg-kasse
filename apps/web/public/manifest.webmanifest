@@ -4,7 +4,7 @@
   "description": "Shared expenses and chores for your flatshare",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f8fafc",
-  "theme_color": "#0f766e",
+  "background_color": "#2b3fe0",
+  "theme_color": "#2b3fe0",
   "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }

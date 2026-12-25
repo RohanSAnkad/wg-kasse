@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { LogOut, WifiOff } from 'lucide-react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router';
 import { api } from './api';
+import { House } from './components/House';
 import { useI18n } from './i18n';
 import { AuthPage } from './pages/AuthPage';
 import { JoinPage } from './pages/JoinPage';
@@ -40,7 +42,14 @@ export function App() {
   const location = useLocation();
   const online = useOnline();
 
-  if (me.isPending) return null;
+  if (me.isPending) {
+    return (
+      <div className="splash" role="status">
+        <House residents={[]} />
+        <span className="sr-only">{t('loading')}</span>
+      </div>
+    );
+  }
 
   const logout = async () => {
     await api.logout();
@@ -53,18 +62,25 @@ export function App() {
     <>
       <nav className="top">
         <Link to="/" className="brand">
+          <img src="/icon.svg" alt="" width="32" height="32" />
           {t('appName')}
         </Link>
         <div>
           <LanguageSwitch />
           {me.data && (
-            <button type="button" className="link" onClick={logout}>
-              {t('logout')}
+            <button type="button" className="icon-button" onClick={logout} title={t('logout')}>
+              <LogOut size={20} aria-hidden="true" />
+              <span className="sr-only">{t('logout')}</span>
             </button>
           )}
         </div>
       </nav>
-      {!online && <div className="offline-banner">{t('youAreOffline')}</div>}
+      {!online && (
+        <div className="offline-banner">
+          <WifiOff size={18} aria-hidden="true" />
+          <span>{t('youAreOffline')}</span>
+        </div>
+      )}
       {!me.data ? (
         <AuthPage key={location.pathname} />
       ) : (

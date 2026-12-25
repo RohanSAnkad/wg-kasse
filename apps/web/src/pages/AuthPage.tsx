@@ -1,7 +1,16 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
+import { House } from '../components/House';
 import { useI18n, type MessageKey } from '../i18n';
+
+const neighbours = [
+  { id: '1', name: 'M', color: '#ff9ec7', lit: true },
+  { id: '2', name: 'J', color: '#ff9a5c', lit: true },
+  { id: '3', name: 'A', color: '#8cc4ff', lit: false },
+  { id: '4', name: 'T', color: '#7fe0b5', lit: true },
+  { id: '5', name: 'L', color: '#c3a6ff', lit: true },
+];
 
 export function AuthPage() {
   const { t, locale, setLocale } = useI18n();
@@ -36,9 +45,11 @@ export function AuthPage() {
 
   return (
     <main className="auth">
-      <h1>{t('appName')}</h1>
-      <p className="muted">{t('tagline')}</p>
-      <form className="card form" onSubmit={submit}>
+      <div className="auth-scene">
+        <h1>{t('tagline')}</h1>
+        <House residents={neighbours} street />
+      </div>
+      <form className="form" onSubmit={submit}>
         <h2>{mode === 'login' ? t('login') : t('register')}</h2>
         {mode === 'register' && (
           <label>
