@@ -4,6 +4,8 @@ import { useParams } from 'react-router';
 import { api, type Expense, type Transfer, type User } from '../api';
 import { ExpenseForm, type ExpenseInput } from '../components/ExpenseForm';
 import { BalancesCard } from '../components/BalancesCard';
+import { ChoresCard } from '../components/ChoresCard';
+import { useLiveUpdates } from '../live';
 import { Money } from '../components/Money';
 import { intlLocale, useI18n } from '../i18n';
 
@@ -14,6 +16,7 @@ export function WgPage({ me }: { me: User }) {
   const [inviteNote, setInviteNote] = useState<string | null>(null);
   const [editing, setEditing] = useState<Expense | null>(null);
 
+  const live = useLiveUpdates(wgId);
   const wg = useQuery({ queryKey: ['wg', wgId], queryFn: () => api.wg(wgId) });
   const expenses = useQuery({ queryKey: ['expenses', wgId], queryFn: () => api.expenses(wgId) });
   const balances = useQuery({ queryKey: ['balances', wgId], queryFn: () => api.balances(wgId) });
@@ -68,7 +71,12 @@ export function WgPage({ me }: { me: User }) {
   return (
     <main>
       <header className="wg-header">
-        <h1>{wg.data.wg.name}</h1>
+        <h1>
+          {wg.data.wg.name}{' '}
+          <span className={`status ${live ? 'on' : ''}`} title={live ? t('live') : t('offline')}>
+            {live ? t('live') : t('offline')}
+          </span>
+        </h1>
         <p className="muted">
           {t('members')}: {members.map((m) => m.name).join(', ')}
         </p>
@@ -105,6 +113,8 @@ export function WgPage({ me }: { me: User }) {
           <ExpenseForm members={members} meId={me.id} onSubmit={(e) => add.mutateAsync(e)} />
         )}
       </div>
+
+      <ChoresCard wgId={wgId} members={members} meId={me.id} />
 
       <section className="card">
         <div className="section-head">

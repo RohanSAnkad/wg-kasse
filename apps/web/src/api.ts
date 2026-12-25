@@ -46,6 +46,15 @@ export interface Balances {
   transfers: Transfer[];
 }
 
+export interface Chore {
+  id: string;
+  name: string;
+  rotation: string[];
+  assignee: string;
+  doneBy: string | null;
+  upcoming: string[];
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -96,6 +105,16 @@ export const api = {
   expensesCsvUrl: (wgId: string) => `/api/wgs/${wgId}/expenses.csv`,
   deleteExpense: (wgId: string, id: string) =>
     request<void>('DELETE', `/api/wgs/${wgId}/expenses/${id}`),
+  chores: (wgId: string) =>
+    request<{ week: string; chores: Chore[] }>('GET', `/api/wgs/${wgId}/chores`),
+  addChore: (wgId: string, body: { name: string; rotation: string[] }) =>
+    request<unknown>('POST', `/api/wgs/${wgId}/chores`, body),
+  removeChore: (wgId: string, id: string) =>
+    request<void>('DELETE', `/api/wgs/${wgId}/chores/${id}`),
+  markChoreDone: (wgId: string, id: string, week: string) =>
+    request<void>('POST', `/api/wgs/${wgId}/chores/${id}/done`, { week }),
+  unmarkChoreDone: (wgId: string, id: string, week: string) =>
+    request<void>('DELETE', `/api/wgs/${wgId}/chores/${id}/done?week=${week}`),
   balances: (wgId: string) => request<Balances>('GET', `/api/wgs/${wgId}/balances`),
   settle: (wgId: string, body: Transfer) =>
     request<unknown>('POST', `/api/wgs/${wgId}/settlements`, body),

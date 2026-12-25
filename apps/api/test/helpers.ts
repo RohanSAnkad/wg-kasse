@@ -13,7 +13,7 @@ export async function setup(): Promise<{
   const { db, pool } = createDb(DATABASE_URL);
   await runMigrations(db);
   await db.execute(
-    sql`TRUNCATE settlements, expenses, invites, memberships, wgs, sessions, users CASCADE`,
+    sql`TRUNCATE chore_completions, chores, settlements, expenses, invites, memberships, wgs, sessions, users CASCADE`,
   );
   const app = await buildApp({ db, webOrigin: 'http://localhost:5173' });
   return {

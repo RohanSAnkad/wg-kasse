@@ -7,12 +7,13 @@ import { requireUser } from '../auth.js';
 import type { Db } from '../db/client.js';
 import { invites, memberships, users, wgs } from '../db/schema.js';
 import { notFound } from '../errors.js';
+import type { WgEventHub } from '../realtime.js';
 
 const INVITE_DAYS = 7;
 const wgParams = z.object({ wgId: z.string().uuid() });
 const createWgBody = z.object({ name: z.string().trim().min(1).max(80) });
 
-export async function wgRoutes(app: FastifyInstance, { db }: { db: Db }) {
+export async function wgRoutes(app: FastifyInstance, { db, hub }: { db: Db; hub: WgEventHub }) {
   app.post('/api/wgs', async (request, reply) => {
     const me = requireUser(request);
     const body = createWgBody.parse(request.body);
@@ -85,6 +86,7 @@ export async function wgRoutes(app: FastifyInstance, { db }: { db: Db }) {
       .where(and(eq(invites.code, code), gt(invites.expiresAt, new Date())));
     if (!invite) throw notFound('Invite');
     await db.insert(memberships).values({ wgId: invite.wgId, userId: me.id }).onConflictDoNothing();
+    hub.publish(invite.wgId, ['members', 'balances']);
     return { wgId: invite.wgId };
   });
 }

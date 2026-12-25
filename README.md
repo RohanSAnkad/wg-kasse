@@ -78,6 +78,7 @@ apps/web  (React + Vite)  ──HTTP/JSON, session cookie──►  apps/api  (F
 - [0001: Store money as integer cents](docs/decisions/0001-money-as-integer-cents.md)
 - [0002: Greedy debt simplification](docs/decisions/0002-greedy-debt-simplification.md)
 - [0003: Cookie sessions instead of JWTs](docs/decisions/0003-cookie-sessions.md)
+- [0004: Real-time sync with change notifications over WebSockets](docs/decisions/0004-realtime-sync.md)
 
 ## Security
 
