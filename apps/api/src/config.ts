@@ -6,6 +6,7 @@ const schema = z.object({
   HOST: z.string().default('0.0.0.0'),
   /** Origin of the web app, for CORS and cookies. */
   WEB_ORIGIN: z.string().url().default('http://localhost:5173'),
+  WEB_DIST: z.string().optional(),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
 });
 

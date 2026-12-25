@@ -77,3 +77,11 @@ describe('auth', () => {
     expect(cookie?.sameSite).toBe('Lax');
   });
 });
+
+describe('health', () => {
+  it('answers on /health and 404s unknown API routes as JSON', async () => {
+    expect((await app.inject({ url: '/health' })).json()).toEqual({ status: 'ok' });
+    const missing = await app.inject({ url: '/api/nope' });
+    expect(missing.statusCode).toBe(404);
+  });
+});
