@@ -1,0 +1,75 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router';
+import { api } from './api';
+import { useI18n } from './i18n';
+import { AuthPage } from './pages/AuthPage';
+import { JoinPage } from './pages/JoinPage';
+import { WgListPage } from './pages/WgListPage';
+import { WgPage } from './pages/WgPage';
+import { useMe } from './session';
+
+function LanguageSwitch() {
+  const { locale, setLocale, t } = useI18n();
+  const me = useMe();
+  const change = (next: 'en' | 'de') => {
+    setLocale(next);
+    if (me.data) void api.updateMe({ locale: next });
+  };
+  return (
+    <label className="lang">
+      <span className="sr-only">{t('language')}</span>
+      <select value={locale} onChange={(e) => change(e.target.value as 'en' | 'de')}>
+        <option value="en">English</option>
+        <option value="de">Deutsch</option>
+      </select>
+    </label>
+  );
+}
+
+export function App() {
+  const { t, setLocale } = useI18n();
+  const me = useMe();
+  const queryClient = useQueryClient();
+  const location = useLocation();
+
+  useEffect(() => {
+    if (me.data) setLocale(me.data.locale);
+  }, [me.data, setLocale]);
+
+  if (me.isPending) return null;
+
+  const logout = async () => {
+    await api.logout();
+    queryClient.clear();
+    queryClient.setQueryData(['me'], null);
+  };
+
+  return (
+    <>
+      <nav className="top">
+        <Link to="/" className="brand">
+          {t('appName')}
+        </Link>
+        <div>
+          <LanguageSwitch />
+          {me.data && (
+            <button type="button" className="link" onClick={logout}>
+              {t('logout')}
+            </button>
+          )}
+        </div>
+      </nav>
+      {!me.data ? (
+        <AuthPage key={location.pathname} />
+      ) : (
+        <Routes>
+          <Route path="/" element={<WgListPage />} />
+          <Route path="/wg/:wgId" element={<WgPage me={me.data} />} />
+          <Route path="/join/:code" element={<JoinPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      )}
+    </>
+  );
+}
