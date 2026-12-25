@@ -1,6 +1,6 @@
 {
   "name": "@wg-kasse/web",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "React web app (PWA) for wg-kasse.",
   "type": "module",

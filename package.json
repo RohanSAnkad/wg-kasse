@@ -1,7 +1,7 @@
 {
   "name": "wg-kasse",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Shared expenses and chores for flatshares (WGs): real-time, offline-first, English and German.",
   "type": "module",
   "workspaces": [
