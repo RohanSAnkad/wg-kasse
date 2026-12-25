@@ -85,3 +85,21 @@ describe('health', () => {
     expect(missing.statusCode).toBe(404);
   });
 });
+
+describe('cors', () => {
+  it('sends no CORS headers when no extra origin is configured', async () => {
+    const { buildApp } = await import('../src/app.js');
+    const { createDb } = await import('../src/db/client.js');
+    const { db, pool } = createDb(
+      process.env.DATABASE_URL ?? 'postgres://wg:wg@localhost:5432/wg_kasse_test',
+    );
+    const sameOrigin = await buildApp({ db });
+    const res = await sameOrigin.inject({
+      url: '/health',
+      headers: { origin: 'http://localhost:5173' },
+    });
+    expect(res.headers['access-control-allow-origin']).toBeUndefined();
+    await sameOrigin.close();
+    await pool.end();
+  });
+});
