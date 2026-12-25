@@ -1,7 +1,10 @@
+import { Trash2 } from 'lucide-react';
 import { formatCents, parseAmount, splitAmount, type Split } from '@wg-kasse/core';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { categories, type Category, type Expense, type Member } from '../api';
 import { intlLocale, useI18n } from '../i18n';
+import { Avatar } from './Avatar';
+import { CategoryIcon } from './CategoryIcon';
 
 export type ExpenseInput = Omit<Expense, 'id'>;
 type SplitMode = Split['kind'];
@@ -13,6 +16,7 @@ interface Props {
   initial?: Expense;
   onSubmit: (expense: ExpenseInput) => Promise<unknown>;
   onCancel?: () => void;
+  onDelete?: () => void;
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -36,7 +40,7 @@ function initialSplitState(members: Member[], split?: Split) {
   return { included, shares, exact };
 }
 
-export function ExpenseForm({ members, meId, initial, onSubmit, onCancel }: Props) {
+export function ExpenseForm({ members, meId, initial, onSubmit, onCancel, onDelete }: Props) {
   const { t, locale } = useI18n();
   const start = useMemo(() => initialSplitState(members, initial?.split), [members, initial]);
   const [description, setDescription] = useState(initial?.description ?? '');
@@ -167,26 +171,28 @@ export function ExpenseForm({ members, meId, initial, onSubmit, onCancel }: Prop
   const title = initial ? t('editExpense') : t('addExpense');
 
   return (
-    <form className="card form" onSubmit={submit} aria-label={title}>
+    <form className="form expense-form" onSubmit={submit} aria-label={title}>
       <h2>{title}</h2>
-      <label>
-        {t('description')}
+      <label className="amount">
+        {t('amount')} (€)
         <input
+          inputMode="decimal"
           required
-          maxLength={120}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
+          autoComplete="off"
+          placeholder="12,50"
+          data-autofocus={initial ? undefined : true}
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
         />
       </label>
       <div className="row">
-        <label>
-          {t('amount')} (€)
+        <label className="grow">
+          {t('description')}
           <input
-            inputMode="decimal"
             required
-            placeholder="12,50"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            maxLength={120}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
           />
         </label>
         <label>
@@ -199,28 +205,42 @@ export function ExpenseForm({ members, meId, initial, onSubmit, onCancel }: Prop
           />
         </label>
       </div>
-      <div className="row">
-        <label>
-          {t('paidBy')}
-          <select value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>
-            {members.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t('category')}
-          <select value={category} onChange={(e) => setCategory(e.target.value as Category)}>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {t(`category.${c}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <fieldset>
+        <legend>{t('category')}</legend>
+        <div className="categories">
+          {categories.map((c) => (
+            <label key={c} className={category === c ? 'active' : ''}>
+              <input
+                type="radio"
+                name="category"
+                value={c}
+                checked={category === c}
+                onChange={() => setCategory(c)}
+              />
+              <CategoryIcon category={c} />
+              {t(`category.${c}`)}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>{t('paidBy')}</legend>
+        <div className="people">
+          {members.map((m) => (
+            <label key={m.id} className={paidBy === m.id ? 'active' : ''}>
+              <input
+                type="radio"
+                name="paid-by"
+                value={m.id}
+                checked={paidBy === m.id}
+                onChange={() => setPaidBy(m.id)}
+              />
+              <Avatar members={members} id={m.id} />
+              {m.name}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <fieldset>
         <legend>{t('splitBetween')}</legend>
         <div className="segmented" role="radiogroup" aria-label={t('splitMode')}>
@@ -247,10 +267,12 @@ export function ExpenseForm({ members, meId, initial, onSubmit, onCancel }: Prop
                     checked={included.has(m.id)}
                     onChange={() => toggle(m.id)}
                   />
+                  <Avatar members={members} id={m.id} />
                   {m.name}
                 </label>
               ) : (
                 <label className="check">
+                  <Avatar members={members} id={m.id} />
                   <span className="member">{m.name}</span>
                   <input
                     aria-label={`${m.name} ${mode === 'shares' ? t('split.shares') : t('amount')}`}
@@ -288,6 +310,12 @@ export function ExpenseForm({ members, meId, initial, onSubmit, onCancel }: Prop
         {onCancel && (
           <button type="button" className="secondary" onClick={onCancel}>
             {t('cancel')}
+          </button>
+        )}
+        {onDelete && (
+          <button type="button" className="link danger" onClick={onDelete}>
+            <Trash2 size={18} aria-hidden="true" />
+            {t('delete')}
           </button>
         )}
       </div>

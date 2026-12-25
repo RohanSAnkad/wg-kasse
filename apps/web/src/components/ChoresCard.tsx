@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { api, type Member } from '../api';
 import { useI18n } from '../i18n';
+import { Avatar } from './Avatar';
 
 export function ChoresCard({
   wgId,
@@ -58,9 +60,10 @@ export function ChoresCard({
                 disabled={toggle.isPending}
                 onChange={() => toggle.mutate({ id: c.id, done: c.doneBy !== null })}
               />
-              <span>
-                <strong>{c.name}</strong>: {nameOf(c.assignee)}
-                <br />
+              <Avatar members={members} id={c.assignee} />
+              <span className="who">
+                <strong>{c.name}</strong>
+                <span>{nameOf(c.assignee)}</span>
                 <small className="muted">
                   {c.doneBy
                     ? t('doneByName', { name: nameOf(c.doneBy) })
@@ -68,8 +71,11 @@ export function ChoresCard({
                 </small>
               </span>
             </label>
-            <button type="button" className="link danger" onClick={() => remove.mutate(c.id)}>
-              {t('remove')}
+            <button type="button" className="icon-button" onClick={() => remove.mutate(c.id)}>
+              <Trash2 size={18} aria-hidden="true" />
+              <span className="sr-only">
+                {t('remove')} {c.name}
+              </span>
             </button>
           </li>
         ))}
@@ -85,7 +91,8 @@ export function ChoresCard({
             onChange={(e) => setName(e.target.value)}
           />
         </label>
-        <button type="submit" disabled={add.isPending}>
+        <button type="submit" className="secondary" disabled={add.isPending}>
+          <Plus size={18} aria-hidden="true" />
           {t('addChore')}
         </button>
       </form>

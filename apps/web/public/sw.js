@@ -1,6 +1,6 @@
 // wg-kasse service worker: keeps the app shell available offline.
 // API data is not cached here; the app persists its own query cache and queues writes.
-const CACHE = 'wg-kasse-shell-v1';
+const CACHE = 'wg-kasse-shell-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

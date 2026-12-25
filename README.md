@@ -8,6 +8,8 @@ Flatmates log what they paid, see who owes whom, and settle up in as few transfe
 
 [![CI](https://github.com/RohanSAnkad/wg-kasse/actions/workflows/ci.yml/badge.svg)](https://github.com/RohanSAnkad/wg-kasse/actions/workflows/ci.yml)
 
+![A WG in wg-kasse: the shared house, your balance, who pays whom, chores and spending](docs/screenshots/wg-desktop.png)
+
 <!-- TODO: 20-second GIF of adding an expense and settling up -->
 
 |        |                                                                                                             |

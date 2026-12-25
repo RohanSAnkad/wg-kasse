@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- New look: each WG is a Berlin apartment house with a window per flatmate, and the light goes out while someone owes money
+- Your own balance up front, expenses grouped by month, and spending by category for the current month
+- Adding and editing expenses moved into a sheet, with category and payer as one-tap choices
+- Fixed the expense form staying busy after saving an expense offline
+
 ## 1.0.0 (2026-12-25)
 
 First complete version.

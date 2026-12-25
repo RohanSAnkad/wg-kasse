@@ -1,9 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { Member } from '../api';
+import type { Expense, Member } from '../api';
 import { I18nProvider } from '../i18n';
 import { ExpenseForm } from './ExpenseForm';
 import { BalancesCard } from './BalancesCard';
+import { House } from './House';
+import { MonthCard } from './MonthCard';
 
 const members: Member[] = [
   { id: 'a', name: 'Anna', role: 'admin' },
@@ -147,5 +149,69 @@ describe('ExpenseForm', () => {
       </I18nProvider>,
     );
     expect(screen.getByRole('checkbox', { name: 'Ben' })).toBeChecked();
+  });
+});
+
+describe('MonthCard', () => {
+  const expense = (
+    amountCents: number,
+    category: Expense['category'],
+    spentOn: string,
+  ): Expense => ({
+    id: `${category}-${spentOn}`,
+    description: 'x',
+    amountCents,
+    paidBy: 'a',
+    category,
+    spentOn,
+    split: { kind: 'equal', members: ['a', 'b'] },
+  });
+  const now = new Date(2026, 11, 25);
+
+  it('adds up the current month by category, largest first', () => {
+    render(
+      <I18nProvider locale="de">
+        <MonthCard
+          now={now}
+          expenses={[
+            expense(1000, 'household', '2026-12-24'),
+            expense(2000, 'groceries', '2026-12-01'),
+            expense(550, 'groceries', '2026-12-02'),
+            expense(9900, 'rent', '2026-11-30'),
+          ]}
+        />
+      </I18nProvider>,
+    );
+    expect(screen.getByRole('heading')).toHaveTextContent('Ausgegeben im Dezember');
+    expect(screen.getByText('35,50 €')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      expect.stringContaining('Lebensmittel25,50'),
+      expect.stringContaining('Haushalt10,00'),
+    ]);
+  });
+
+  it('stays hidden when nothing was spent this month', () => {
+    const { container } = render(
+      <I18nProvider locale="en">
+        <MonthCard now={now} expenses={[expense(9900, 'rent', '2026-11-30')]} />
+      </I18nProvider>,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('House', () => {
+  it('turns the light off for flatmates who owe money and closes empty flats', () => {
+    const { container } = render(
+      <House
+        residents={[
+          { id: 'a', name: 'Anna', color: 'pink', lit: true },
+          { id: 'b', name: 'Ben', color: 'blue', lit: false },
+        ]}
+      />,
+    );
+    expect(container.querySelectorAll('.window.lit')).toHaveLength(1);
+    expect(container.querySelectorAll('.window.dark')).toHaveLength(1);
+    expect(container.querySelectorAll('.window.shut')).toHaveLength(4);
   });
 });

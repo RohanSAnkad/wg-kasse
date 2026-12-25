@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router';
 import { api } from '../api';
+import { House } from '../components/House';
 import { useI18n } from '../i18n';
 
 export function JoinPage() {
@@ -29,10 +30,16 @@ export function JoinPage() {
     );
   if (!invite.data) return null;
   return (
-    <main>
-      <section className="card">
+    <main className="join-page">
+      <section className="join">
+        <House residents={[]} street />
         <h1>{t('joinTitle', { wg: invite.data.wgName })}</h1>
-        <button type="button" disabled={accept.isPending} onClick={() => accept.mutate()}>
+        <button
+          type="button"
+          className="sun"
+          disabled={accept.isPending}
+          onClick={() => accept.mutate()}
+        >
           {t('join')}
         </button>
       </section>

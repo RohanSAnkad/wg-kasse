@@ -1,10 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ChevronRight, Download, Plus, UserPlus } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router';
 import { api, type Expense, type Transfer, type User } from '../api';
+import { memberColor } from '../colors';
 import { ExpenseForm, type ExpenseInput } from '../components/ExpenseForm';
 import { BalancesCard } from '../components/BalancesCard';
+import { CategoryIcon } from '../components/CategoryIcon';
 import { ChoresCard } from '../components/ChoresCard';
+import { House } from '../components/House';
+import { MonthCard } from '../components/MonthCard';
+import { Sheet } from '../components/Sheet';
 import { useLiveUpdates } from '../live';
 import { isNetworkError, outbox, usePendingExpenses } from '../outbox';
 import { Money } from '../components/Money';
@@ -15,6 +21,7 @@ export function WgPage({ me }: { me: User }) {
   const { t, locale } = useI18n();
   const queryClient = useQueryClient();
   const [inviteNote, setInviteNote] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Expense | null>(null);
 
   const live = useLiveUpdates(wgId);
@@ -44,7 +51,8 @@ export function WgPage({ me }: { me: User }) {
         return null;
       }
     },
-    onSuccess: refresh,
+    // Not awaited: offline, the refetch only settles once the connection is back.
+    onSuccess: () => void refresh(),
   });
 
   const flush = useCallback(async () => {
@@ -65,7 +73,9 @@ export function WgPage({ me }: { me: User }) {
   useEffect(() => {
     if (live) void flush();
   }, [live, flush]);
+  // Edits and deletes are not queued, so offline they should fail visibly instead of pausing.
   const update = useMutation({
+    networkMode: 'always',
     mutationFn: ({ id, expense }: { id: string; expense: ExpenseInput }) =>
       api.updateExpense(wgId, id, expense),
     onSuccess: async () => {
@@ -74,8 +84,12 @@ export function WgPage({ me }: { me: User }) {
     },
   });
   const remove = useMutation({
+    networkMode: 'always',
     mutationFn: (id: string) => api.deleteExpense(wgId, id),
-    onSuccess: refresh,
+    onSuccess: async () => {
+      setEditing(null);
+      await refresh();
+    },
   });
   const settle = useMutation({
     mutationFn: (transfer: Transfer) => api.settle(wgId, transfer),
@@ -100,41 +114,174 @@ export function WgPage({ me }: { me: User }) {
   const dateFormat = new Intl.DateTimeFormat(intlLocale[locale], {
     day: 'numeric',
     month: 'short',
+    timeZone: 'UTC',
   });
 
+  const monthFormat = new Intl.DateTimeFormat(intlLocale[locale], {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+  const months = groupByMonth(expenses.data?.expenses ?? []);
+
+  const balanceOf = (id: string) =>
+    balances.data?.balances.find((b) => b.userId === id)?.balanceCents ?? 0;
+  const mine = balanceOf(me.id);
+  const residents = members.map((m) => ({
+    id: m.id,
+    name: m.name,
+    color: memberColor(members, m.id),
+    lit: balanceOf(m.id) >= 0,
+  }));
+
   return (
-    <main>
-      <header className="wg-header">
-        <h1>
-          {wg.data.wg.name}{' '}
-          <span className={`status ${live ? 'on' : ''}`} title={live ? t('live') : t('offline')}>
-            {live ? t('live') : t('offline')}
-          </span>
-        </h1>
-        <p className="muted">
-          {t('members')}: {members.map((m) => m.name).join(', ')}
+    <>
+      <header className="hero wg-hero">
+        <div className="hero-inner">
+          <div className="hero-text">
+            <h1>
+              {wg.data.wg.name}{' '}
+              <span className={`status ${live ? 'on' : ''}`}>
+                {live ? t('live') : t('offline')}
+              </span>
+            </h1>
+            <p className="hero-members">
+              {t('members')}: {members.map((m) => m.name).join(', ')}
+            </p>
+            {balances.data && (
+              <p className="my-balance">
+                {mine === 0 ? (
+                  <strong>{t('youAreEven')}</strong>
+                ) : (
+                  <>
+                    <span>{mine > 0 ? t('youGetBack') : t('youOwe')}</span>
+                    <strong>
+                      <Money cents={mine} />
+                    </strong>
+                  </>
+                )}
+              </p>
+            )}
+            <div className="hero-actions">
+              <button type="button" className="sun add-button" onClick={() => setAdding(true)}>
+                <Plus size={22} aria-hidden="true" />
+                {t('addExpense')}
+              </button>
+              <button type="button" className="ghost" onClick={() => invite.mutate()}>
+                <UserPlus size={20} aria-hidden="true" />
+                {t('invite')}
+              </button>
+            </div>
+            {inviteNote && (
+              <p className="note" role="status">
+                {inviteNote} · {t('inviteValid')}
+              </p>
+            )}
+          </div>
+          <div className="hero-scene">
+            <House residents={residents} street />
+          </div>
+        </div>
+        <p className="hero-hint">
+          {residents.every((r) => r.lit) ? t('allLightsOn') : t('windowHint')}
         </p>
-        <button type="button" className="secondary" onClick={() => invite.mutate()}>
-          {t('invite')}
-        </button>
-        {inviteNote && (
-          <p className="note">
-            {inviteNote} · {t('inviteValid')}
-          </p>
-        )}
       </header>
 
-      <div className="grid">
-        {balances.data && (
-          <BalancesCard
-            data={balances.data}
+      <main className="wg-grid">
+        <div className="column main-column">
+          {balances.data && (
+            <BalancesCard
+              data={balances.data}
+              members={members}
+              meId={me.id}
+              settling={settle.isPending}
+              onSettle={(transfer) => settle.mutate(transfer)}
+            />
+          )}
+
+          <section className="card expenses-card">
+            <div className="section-head">
+              <h2>{t('expenses')}</h2>
+              <a className="button-link" href={api.expensesCsvUrl(wgId)} download>
+                <Download size={18} aria-hidden="true" />
+                {t('exportCsv')}
+              </a>
+            </div>
+            {expenses.data?.expenses.length === 0 && pending.length === 0 && (
+              <p className="muted">{t('noExpenses')}</p>
+            )}
+            {rejectedCount > 0 && (
+              <p role="alert" className="error">
+                {t('syncRejected', { count: String(rejectedCount) })}
+              </p>
+            )}
+            <div className="expenses">
+              {pending.length > 0 && (
+                <ul>
+                  {pending.map(({ expense: e }) => (
+                    <li key={e.id} className="expense pending">
+                      <CategoryIcon category={e.category} />
+                      <span className="who">
+                        <strong>{e.description}</strong>
+                        <span className="muted">{t('waitingToSync')}</span>
+                      </span>
+                      <Money cents={e.amountCents} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {months.map(([month, items]) => (
+                <section key={month}>
+                  <h3>{monthFormat.format(new Date(`${month}-01`))}</h3>
+                  <ul>
+                    {items.map((e) => (
+                      <li key={e.id}>
+                        <button
+                          type="button"
+                          className="expense"
+                          title={t('editExpense')}
+                          onClick={() => setEditing(e)}
+                        >
+                          <CategoryIcon category={e.category} />
+                          <span className="who">
+                            <strong>{e.description}</strong>
+                            <span className="muted">
+                              {dateFormat.format(new Date(e.spentOn))} ·{' '}
+                              {t('paidByLine', { name: nameOf(e.paidBy) })}
+                            </span>
+                          </span>
+                          <Money cents={e.amountCents} />
+                          <ChevronRight size={18} aria-hidden="true" className="chevron" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          </section>
+        </div>
+
+        <div className="column side-column">
+          <ChoresCard wgId={wgId} members={members} meId={me.id} />
+          <MonthCard expenses={expenses.data?.expenses ?? []} />
+        </div>
+      </main>
+
+      {adding && (
+        <Sheet label={t('addExpense')} onClose={() => setAdding(false)}>
+          <ExpenseForm
             members={members}
             meId={me.id}
-            settling={settle.isPending}
-            onSettle={(transfer) => settle.mutate(transfer)}
+            onSubmit={async (expense) => {
+              await add.mutateAsync(expense);
+              setAdding(false);
+            }}
           />
-        )}
-        {editing ? (
+        </Sheet>
+      )}
+      {editing && (
+        <Sheet label={t('editExpense')} onClose={() => setEditing(null)}>
           <ExpenseForm
             key={editing.id}
             members={members}
@@ -142,64 +289,25 @@ export function WgPage({ me }: { me: User }) {
             initial={editing}
             onSubmit={(expense) => update.mutateAsync({ id: editing.id, expense })}
             onCancel={() => setEditing(null)}
+            onDelete={() => remove.mutate(editing.id)}
           />
-        ) : (
-          <ExpenseForm members={members} meId={me.id} onSubmit={(e) => add.mutateAsync(e)} />
-        )}
-      </div>
-
-      <ChoresCard wgId={wgId} members={members} meId={me.id} />
-
-      <section className="card">
-        <div className="section-head">
-          <h2>{t('expenses')}</h2>
-          <a className="button-link" href={api.expensesCsvUrl(wgId)} download>
-            {t('exportCsv')}
-          </a>
-        </div>
-        {expenses.data?.expenses.length === 0 && pending.length === 0 && (
-          <p className="muted">{t('noExpenses')}</p>
-        )}
-        {rejectedCount > 0 && (
-          <p role="alert" className="error">
-            {t('syncRejected', { count: String(rejectedCount) })}
-          </p>
-        )}
-        <ul className="expenses">
-          {pending.map(({ expense: e }) => (
-            <li key={e.id} className="pending">
-              <div>
-                <strong>{e.description}</strong>
-                <span className="muted"> · {t('waitingToSync')}</span>
-              </div>
-              <div className="actions">
-                <Money cents={e.amountCents} />
-              </div>
-            </li>
-          ))}
-          {expenses.data?.expenses.map((e) => (
-            <li key={e.id}>
-              <div>
-                <strong>{e.description}</strong>
-                <span className="muted">
-                  {' '}
-                  · {t(`category.${e.category}`)} · {dateFormat.format(new Date(e.spentOn))} ·{' '}
-                  {t('paidByLine', { name: nameOf(e.paidBy) })}
-                </span>
-              </div>
-              <div className="actions">
-                <Money cents={e.amountCents} />
-                <button type="button" className="link" onClick={() => setEditing(e)}>
-                  {t('edit')}
-                </button>
-                <button type="button" className="link danger" onClick={() => remove.mutate(e.id)}>
-                  {t('delete')}
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </main>
+          {remove.isError && (
+            <p role="alert" className="error">
+              {t('error.generic')}
+            </p>
+          )}
+        </Sheet>
+      )}
+    </>
   );
+}
+
+/** Expenses arrive newest first, so months come out newest first too. */
+function groupByMonth(expenses: Expense[]): [string, Expense[]][] {
+  const months = new Map<string, Expense[]>();
+  for (const expense of expenses) {
+    const month = expense.spentOn.slice(0, 7);
+    months.set(month, [...(months.get(month) ?? []), expense]);
+  }
+  return [...months];
 }

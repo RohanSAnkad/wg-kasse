@@ -17,10 +17,12 @@ async function signUp(browser: Browser, name: string, project: string): Promise<
 }
 
 async function addExpense(page: Page, description: string, amount: string) {
+  await page.getByRole('button', { name: 'Add expense' }).click();
   const form = page.getByRole('form', { name: 'Add expense' });
   await form.getByLabel('Description').fill(description);
   await form.getByLabel(/^Amount/).fill(amount);
   await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form).toBeHidden();
 }
 
 test('two flatmates share expenses live, settle up, and keep working offline', async ({

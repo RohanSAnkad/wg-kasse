@@ -6,6 +6,8 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { App } from './App';
 import { I18nProvider } from './i18n';
+import '@fontsource-variable/figtree';
+import '@fontsource-variable/gabarito';
 import './styles.css';
 
 const queryClient = new QueryClient({
