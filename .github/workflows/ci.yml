@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: wg
+          POSTGRES_PASSWORD: wg
+          POSTGRES_DB: wg_kasse_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U wg" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://wg:wg@localhost:5432/wg_kasse_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm test
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: check
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start the stack
+        run: |
+          echo "POSTGRES_PASSWORD=ci-password" > .env
+          echo "NODE_ENV=development" >> .env
+          docker compose up -d --build --wait
+      - name: Smoke test through the container
+        run: |
+          curl -fsS http://localhost:3000/health
+          curl -fsS http://localhost:3000/ | grep -q '<div id="root">'
+          curl -fsS -c jar -H 'content-type: application/json' \
+            -d '{"email":"ci@example.com","name":"CI","password":"long enough password"}' \
+            http://localhost:3000/api/auth/register
+          curl -fsS -b jar http://localhost:3000/api/me | grep -q '"name":"CI"'
+      - if: failure()
+        run: docker compose logs
